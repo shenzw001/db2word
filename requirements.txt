@@ -2,3 +2,5 @@ psycopg2-binary
 python-docx
 python-dotenv
 pyinstaller
+
+pymysql

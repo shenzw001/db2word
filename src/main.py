@@ -4,12 +4,12 @@ from dotenv import load_dotenv
 from db_connector import DBConnector
 from doc_generator import DocGenerator
 
-def run_export(host, port, database, user, password, output_file, log_callback=print):
+def run_export(host, port, database, user, password, output_file, db_type='postgresql', log_callback=print):
     """
     执行导出逻辑
     :param log_callback: 日志回调函数，接受一个字符串参数
     """
-    connector = DBConnector(host, port, database, user, password)
+    connector = DBConnector(host, port, database, user, password, db_type)
     generator = DocGenerator()
 
     try:

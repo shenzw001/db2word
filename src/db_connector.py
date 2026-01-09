@@ -1,11 +1,14 @@
 import psycopg2
 import psycopg2.extras
+import pymysql
+import pymysql.cursors
 
 class DBConnector:
-    def __init__(self, host, port, database, user, password):
+    def __init__(self, host, port, database, user, password, db_type='postgresql'):
+        self.db_type = db_type
         self.conn_params = {
             "host": host,
-            "port": port,
+            "port": int(port),
             "database": database,
             "user": user,
             "password": password
@@ -14,7 +17,17 @@ class DBConnector:
 
     def connect(self):
         try:
-            self.conn = psycopg2.connect(**self.conn_params)
+            if self.db_type == 'mysql':
+                self.conn = pymysql.connect(
+                    host=self.conn_params['host'],
+                    port=self.conn_params['port'],
+                    user=self.conn_params['user'],
+                    password=self.conn_params['password'],
+                    database=self.conn_params['database'],
+                    cursorclass=pymysql.cursors.DictCursor
+                )
+            else:
+                self.conn = psycopg2.connect(**self.conn_params)
             print(f"Successfully connected to database: {self.conn_params['database']}")
         except Exception as e:
             print(f"Error connecting to database: {e}")
@@ -28,6 +41,30 @@ class DBConnector:
         """
         获取public模式下的所有普通表及其注释
         """
+        if self.db_type == 'mysql':
+            return self._get_tables_mysql()
+        else:
+            return self._get_tables_postgres()
+
+    def _get_tables_mysql(self):
+        query = """
+        SELECT 
+            TABLE_NAME as table_name, 
+            TABLE_COMMENT as table_comment
+        FROM 
+            INFORMATION_SCHEMA.TABLES 
+        WHERE 
+            TABLE_SCHEMA = %s;
+        """
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute(query, (self.conn_params['database'],))
+                return cur.fetchall()
+        except Exception as e:
+            print(f"Error fetching tables (MySQL): {e}")
+            return []
+
+    def _get_tables_postgres(self):
         query = """
         SELECT
             c.relname as table_name,
@@ -54,6 +91,36 @@ class DBConnector:
         """
         获取指定表的列信息
         """
+        if self.db_type == 'mysql':
+            return self._get_columns_mysql(table_name)
+        else:
+            return self._get_columns_postgres(table_name)
+
+    def _get_columns_mysql(self, table_name):
+        query = """
+        SELECT 
+            COLUMN_NAME as column_name, 
+            COLUMN_TYPE as data_type, 
+            IS_NULLABLE as is_nullable, 
+            COLUMN_DEFAULT as default_value, 
+            COLUMN_COMMENT as comment,
+            CASE WHEN COLUMN_KEY = 'PRI' THEN 'YES' ELSE 'NO' END as is_pk
+        FROM 
+            INFORMATION_SCHEMA.COLUMNS 
+        WHERE 
+            TABLE_SCHEMA = %s AND TABLE_NAME = %s
+        ORDER BY 
+            ORDINAL_POSITION;
+        """
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute(query, (self.conn_params['database'], table_name))
+                return cur.fetchall()
+        except Exception as e:
+            print(f"Error fetching columns for table {table_name} (MySQL): {e}")
+            return []
+
+    def _get_columns_postgres(self, table_name):
         query = """
         SELECT
             a.attname AS column_name,
